@@ -17,6 +17,10 @@ updates:
     labels:
       - "dependencies"
       - "ruby"
+    ignore:
+      # Rails 7.2 activesupport parallel test workers require Minitest.run_one_method (removed in minitest 6.0)
+      - dependency-name: "minitest"
+        update-types: ["version-update:semver-major"]
     groups:
       rails-framework:
         patterns:

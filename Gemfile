@@ -74,6 +74,8 @@ group :development do
 end
 
 group :test do
+  # Rails 7.2 activesupport parallel test workers require Minitest.run_one_method (removed in minitest 6.0)
+  gem "minitest", "< 6"
   # Use system testing [https://guides.rubyonrails.org/testing.html#system-testing]
   gem "capybara"
   gem "selenium-webdriver"

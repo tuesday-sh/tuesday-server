@@ -324,6 +324,7 @@ DEPENDENCIES
   dotenv (~> 3.1)
   importmap-rails
   jbuilder
+  minitest (< 6)
   pg (~> 1.5)
   puma (~> 7.2)
   rails (~> 7.2)
