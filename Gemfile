@@ -44,7 +44,7 @@ gem "sassc-rails"
 
 gem 'bootstrap', '~> 5.3'
 
-gem 'devise', '~> 4.9'
+gem 'devise', '~> 5.0'
 
 gem 'dotenv', '~> 3.2'
 
