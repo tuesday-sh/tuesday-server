@@ -46,7 +46,7 @@ gem 'bootstrap', '~> 5.3'
 
 gem 'devise', '~> 4.9'
 
-gem 'dotenv', '~> 3.1'
+gem 'dotenv', '~> 3.2'
 
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
 # gem "image_processing", "~> 1.2"
@@ -54,7 +54,7 @@ gem 'dotenv', '~> 3.1'
 gem "sqlite3", "~> 2.1"
 
 group :production do
-  gem 'pg', '~> 1.5'
+  gem 'pg', '~> 1.7'
 end
 
 group :development, :test do
