@@ -1,21 +1,7 @@
 # syntax=docker/dockerfile:1
 # Multi-stage Chainguard Wolfi production image for tuesday-server (GCP Cloud Run Gen2)
-FROM cgr.dev/chainguard/wolfi-base:latest AS builder
-
-RUN apk update && apk add --no-cache \
-    build-base \
-    curl-dev \
-    git \
-    ruby-3.3 \
-    ruby-3.3-dev \
-    postgresql-dev \
-    sqlite-dev \
-    "yaml<0.2.6" \
-    "yaml-dev<0.2.6" \
-    zlib-dev \
-    libffi-dev \
-    openssl-dev \
-    tzdata
+# Uses SLSA-attested immutable GHCR base images built by .github/workflows/base-images.yml
+FROM ghcr.io/tuesday-sh/tuesday-server-builder-base@sha256:d2454a88887fa34233062c705a4af52fdb497a9b92ee4522f327c13cb1d56989 AS builder
 
 WORKDIR /app
 ENV RAILS_ENV=production \
@@ -26,24 +12,14 @@ ENV RAILS_ENV=production \
 
 COPY Gemfile* ./
 COPY vendor ./vendor
-RUN gem install bundler -v 2.5.20 --no-document && \
-    bundle config --global silence_root_warning 1 && \
-    bundle config set --local without 'development test' && \
-    bundle install --local --jobs 4 || bundle install --jobs 4 --retry 3
+# Fast no-op (<1s) when Gemfile.lock matches the attested builder base; incremental fallback on PR gem bumps
+RUN bundle check || bundle install --local --jobs 4 || bundle install --jobs 4 --retry 3
 
 COPY . .
 RUN SECRET_KEY_BASE=dummy_key_for_build_1234567890abcdef bundle exec rails assets:precompile
 
-# Final Hardened Runtime Stage (Non-root 65532:65532)
-FROM cgr.dev/chainguard/wolfi-base:latest AS runtime
-
-RUN apk update && apk add --no-cache \
-    ruby-3.3 \
-    libpq \
-    sqlite-libs \
-    "yaml<0.2.6" \
-    tzdata \
-    ca-certificates
+# Final Hardened Runtime Stage (Non-root 65532:65532, zero compilers/-dev headers)
+FROM ghcr.io/tuesday-sh/tuesday-server-runtime-base@sha256:2c0f05e241564eec9110cca18360f75a589ccccfe6e6cbaeaaf86af55abbddcd AS runtime
 
 WORKDIR /app
 ENV RAILS_ENV=production \
