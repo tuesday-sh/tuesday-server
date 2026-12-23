@@ -1,0 +1,46 @@
+# syntax=docker/dockerfile:1
+# Attested SLSA L3-aligned Chainguard Wolfi base images for tuesday-server
+# Built on develop Gemfile.lock changes and weekly schedule via .github/workflows/base-images.yml
+
+FROM cgr.dev/chainguard/wolfi-base:latest AS builder-base
+
+RUN apk update && apk add --no-cache \
+    build-base \
+    curl-dev \
+    git \
+    ruby-3.3 \
+    ruby-3.3-dev \
+    postgresql-dev \
+    sqlite-dev \
+    "yaml<0.2.6" \
+    "yaml-dev<0.2.6" \
+    zlib-dev \
+    libffi-dev \
+    openssl-dev \
+    tzdata
+
+WORKDIR /app
+ENV RAILS_ENV=production \
+    GEM_HOME="/usr/local/bundle" \
+    BUNDLE_APP_CONFIG="/usr/local/bundle" \
+    BUNDLE_WITHOUT="development:test" \
+    PATH="/usr/local/bundle/bin:${PATH}"
+
+COPY Gemfile* ./
+COPY vendor ./vendor
+RUN gem install bundler -v 2.5.20 --no-document && \
+    bundle config --global silence_root_warning 1 && \
+    bundle config set --local without 'development test' && \
+    (bundle install --local --jobs 4 || bundle install --jobs 4 --retry 3) && \
+    rm -rf /app/Gemfile* /app/vendor
+
+# Minimal Hardened Runtime Base (no compilers, no -dev headers)
+FROM cgr.dev/chainguard/wolfi-base:latest AS runtime-base
+
+RUN apk update && apk add --no-cache \
+    ruby-3.3 \
+    libpq \
+    sqlite-libs \
+    "yaml<0.2.6" \
+    tzdata \
+    ca-certificates

@@ -1,0 +1,95 @@
+name: "Build & Attest SLSA Base Images (GHCR)"
+
+on:
+  push:
+    branches: [ "develop" ]
+    paths:
+      - "Gemfile"
+      - "Gemfile.lock"
+      - "Dockerfile.base"
+      - ".github/workflows/base-images.yml"
+  schedule:
+    # Weekly Tuesday 10:00 UTC (02:00/03:00 PT) to pick up fresh zero-CVE Wolfi updates
+    - cron: "0 10 * * 2"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+  attestations: write
+  id-token: write
+
+env:
+  REGISTRY: ghcr.io
+  BUILDER_IMAGE: ghcr.io/tuesday-sh/tuesday-server-builder-base
+  RUNTIME_IMAGE: ghcr.io/tuesday-sh/tuesday-server-runtime-base
+
+jobs:
+  build-and-attest-bases:
+    name: "Build & Attest Builder + Runtime Base Images"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@9913a7f286035e7f7d4e6649a9e524bd93b5c315
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & Push Builder Base Image (no mutable cache)
+        id: build-builder
+        uses: docker/build-push-action@04d6ebaa048404642a60d61129ca2aaf069f26ae
+        with:
+          context: .
+          file: Dockerfile.base
+          target: builder-base
+          no-cache: true
+          push: true
+          tags: |
+            ${{ env.BUILDER_IMAGE }}:latest
+            ${{ env.BUILDER_IMAGE }}:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/tuesday-sh/tuesday-server
+            org.opencontainers.image.description=SLSA-attested Chainguard Wolfi Ruby 3.3 builder base with precompiled gems for tuesday-server
+
+      - name: Attest Builder Base Image Provenance (SLSA / Sigstore)
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ env.BUILDER_IMAGE }}
+          subject-digest: ${{ steps.build-builder.outputs.digest }}
+          push-to-registry: true
+
+      - name: Build & Push Runtime Base Image (no mutable cache)
+        id: build-runtime
+        uses: docker/build-push-action@04d6ebaa048404642a60d61129ca2aaf069f26ae
+        with:
+          context: .
+          file: Dockerfile.base
+          target: runtime-base
+          no-cache: true
+          push: true
+          tags: |
+            ${{ env.RUNTIME_IMAGE }}:latest
+            ${{ env.RUNTIME_IMAGE }}:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/tuesday-sh/tuesday-server
+            org.opencontainers.image.description=SLSA-attested Chainguard Wolfi Ruby 3.3 minimal runtime base for tuesday-server
+
+      - name: Attest Runtime Base Image Provenance (SLSA / Sigstore)
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ env.RUNTIME_IMAGE }}
+          subject-digest: ${{ steps.build-runtime.outputs.digest }}
+          push-to-registry: true
+
+      - name: Print Immutable Base Digests
+        run: |
+          echo "BUILDER_DIGEST=${{ env.BUILDER_IMAGE }}@${{ steps.build-builder.outputs.digest }}"
+          echo "RUNTIME_DIGEST=${{ env.RUNTIME_IMAGE }}@${{ steps.build-runtime.outputs.digest }}"
