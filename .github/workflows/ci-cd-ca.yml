@@ -125,7 +125,8 @@ jobs:
           docker tag "$LOCAL_TAG" "${IMAGE_BASE}:latest"
           docker push "$IMAGE_URI"
           docker push "${IMAGE_BASE}:latest"
-          IMAGE_DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE_URI")
+          IMAGE_DIGEST=$(docker inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE_URI" | grep "^${IMAGE_BASE}@" | head -n 1)
+          test -n "$IMAGE_DIGEST"
           echo "digest=${IMAGE_DIGEST}" >> "$GITHUB_OUTPUT"
           echo "Deploying immutable digest: ${IMAGE_DIGEST}"
 
