@@ -7,6 +7,10 @@ on:
     branches: [ "main", "develop" ]
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
   id-token: write
@@ -98,38 +102,39 @@ jobs:
             bin/layers/flattened.tar.gz
             bin/ipfs-cache/
 
-  deploy-cloud-run:
-    name: "Deploy Verified Chainguard Image to GCP Cloud Run (us-west1)"
-    needs: verify-and-attest
-    if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'))) && vars.ENABLE_CLOUD_RUN_DEPLOY == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v7
-
       - name: Authenticate to Google Cloud via Workload Identity Federation
+        if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'))) && vars.ENABLE_CLOUD_RUN_DEPLOY == 'true'
         uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
           service_account: ${{ secrets.GCP_DEPLOYER_SA }}
 
       - name: Set up Cloud SDK
+        if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'))) && vars.ENABLE_CLOUD_RUN_DEPLOY == 'true'
         uses: google-github-actions/setup-gcloud@v3
 
-      - name: Build & Push Chainguard Image to Artifact Registry (us-west1)
+      - name: Push Verified Chainguard Image to Artifact Registry (us-west1)
+        id: push-ar
+        if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'))) && vars.ENABLE_CLOUD_RUN_DEPLOY == 'true'
         run: |
           gcloud auth configure-docker us-west1-docker.pkg.dev --quiet
           IMAGE_BASE="us-west1-docker.pkg.dev/tuesday-sh/cloud-run-source-deploy/tuesday-server"
+          LOCAL_TAG="tuesday-server:${GITHUB_SHA::7}"
           IMAGE_URI="${IMAGE_BASE}:${GITHUB_SHA::7}"
-          docker build -f Dockerfile.cloud -t "$IMAGE_URI" -t "${IMAGE_BASE}:latest" .
+          docker tag "$LOCAL_TAG" "$IMAGE_URI"
+          docker tag "$LOCAL_TAG" "${IMAGE_BASE}:latest"
           docker push "$IMAGE_URI"
           docker push "${IMAGE_BASE}:latest"
+          IMAGE_DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE_URI")
+          echo "digest=${IMAGE_DIGEST}" >> "$GITHUB_OUTPUT"
+          echo "Deploying immutable digest: ${IMAGE_DIGEST}"
 
-      - name: Deploy to Cloud Run Gen2 & Update Notification Sweep Job (us-west1)
+      - name: Deploy Immutable Digest to Cloud Run Gen2 & Update Notification Sweep Job (us-west1)
+        if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'))) && vars.ENABLE_CLOUD_RUN_DEPLOY == 'true'
         run: |
-          IMAGE_URI="us-west1-docker.pkg.dev/tuesday-sh/cloud-run-source-deploy/tuesday-server:${GITHUB_SHA::7}"
+          IMAGE_DIGEST="${{ steps.push-ar.outputs.digest }}"
           gcloud run deploy tuesday-server \
-            --image="$IMAGE_URI" \
+            --image="$IMAGE_DIGEST" \
             --region=us-west1 \
             --platform=managed \
             --execution-environment=gen2 \
@@ -138,7 +143,7 @@ jobs:
             --update-env-vars="GIT_SHA=${GITHUB_SHA::7}" \
             --startup-probe=httpGet.path=/up,httpGet.port=8080,initialDelaySeconds=2,periodSeconds=5,failureThreshold=12
           gcloud run jobs update tuesday-notifications-sweep \
-            --image="$IMAGE_URI" \
+            --image="$IMAGE_DIGEST" \
             --region=us-west1 || true
           gcloud run jobs execute tuesday-notifications-sweep \
             --region=us-west1 \

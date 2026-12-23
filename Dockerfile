@@ -15,8 +15,7 @@ RUN apk update && apk add --no-cache \
     zlib-dev \
     libffi-dev \
     openssl-dev \
-    tzdata \
-    nodejs
+    tzdata
 
 WORKDIR /usr/src/app
 ENV RAILS_ENV=development \
