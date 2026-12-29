@@ -46,7 +46,7 @@ gem 'dotenv', '~> 3.2'
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
 # gem "image_processing", "~> 1.2"
 
-gem "sqlite3", "~> 2.1"
+gem "sqlite3", "~> 2.12"
 
 group :production do
   gem 'pg', '~> 1.7'
